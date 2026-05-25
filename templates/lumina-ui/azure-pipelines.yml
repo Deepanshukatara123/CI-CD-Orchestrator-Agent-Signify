@@ -1,0 +1,74 @@
+# lumina-ui — Azure Pipeline
+trigger:
+  branches:
+    include: [main]
+
+pool:
+  vmImage: 'ubuntu-latest'
+
+variables:
+  nodeVersion: '20.x'
+
+stages:
+  - stage: Lint
+    displayName: 'Lint'
+    jobs:
+      - job: Lint
+        steps:
+          - task: NodeTool@0
+            inputs: { versionSpec: '$(nodeVersion)' }
+          - script: npm ci && npx ng lint
+            displayName: 'ng lint'
+
+  - stage: Test
+    displayName: 'Test'
+    dependsOn: Lint
+    jobs:
+      - job: Test
+        steps:
+          - task: NodeTool@0
+            inputs: { versionSpec: '$(nodeVersion)' }
+          - script: npm ci && npx ng test --watch=false --browsers=ChromeHeadless
+            displayName: 'ng test'
+
+  - stage: Build
+    displayName: 'Build'
+    dependsOn: Test
+    jobs:
+      - job: Build
+        steps:
+          - task: NodeTool@0
+            inputs: { versionSpec: '$(nodeVersion)' }
+          - script: npm ci && npx ng build --configuration production
+            displayName: 'ng build'
+          - publish: dist/lumina-ui
+            artifact: frontend-drop
+
+  - stage: Staging
+    displayName: 'Deploy Staging'
+    dependsOn: Build
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    jobs:
+      - deployment: DeployStaging
+        environment: 'staging'
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - download: current
+                  artifact: frontend-drop
+                - script: echo "Deploy frontend to staging"
+
+  - stage: Production
+    displayName: 'Deploy Production'
+    dependsOn: Staging
+    jobs:
+      - deployment: DeployProd
+        environment: 'production'
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - download: current
+                  artifact: frontend-drop
+                - script: echo "Deploy frontend to production"

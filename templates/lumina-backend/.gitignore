@@ -1,0 +1,28 @@
+# Build output
+[Bb]in/
+[Oo]bj/
+[Dd]ebug/
+[Rr]elease/
+publish/
+artifacts/
+
+# NuGet
+*.nupkg
+*.snupkg
+project.lock.json
+
+# IDE
+.idea/
+*.suo
+*.user
+*.userosscache
+.vscode/*
+!.vscode/settings.json
+!.vscode/launch.json
+
+# OS
+.DS_Store
+Thumbs.db
+
+# User secrets
+secrets.json

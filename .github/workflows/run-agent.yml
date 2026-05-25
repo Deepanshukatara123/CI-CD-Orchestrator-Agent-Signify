@@ -1,0 +1,58 @@
+name: DevOps Agent - Execute
+
+on:
+  workflow_dispatch:
+    inputs:
+      prompt:
+        description: "Natural language prompt (e.g., @devops Create a project called MyApp. Set up: 1. my-ui - React frontend)"
+        required: true
+        type: string
+      organization:
+        description: "Azure DevOps organization URL"
+        required: true
+        type: string
+      project:
+        description: "Azure DevOps project name"
+        required: true
+        type: string
+      dry_run:
+        description: "Dry run (plan only, no changes)"
+        required: false
+        type: boolean
+        default: true
+
+jobs:
+  run-agent:
+    runs-on: ubuntu-latest
+    environment: azure-devops
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Azure CLI Login
+        uses: azure/login@v2
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+
+      - name: Install Azure DevOps Extension
+        run: az extension add --name azure-devops --yes
+
+      - name: Run DevOps Agent
+        env:
+          AZURE_DEVOPS_EXT_PAT: ${{ secrets.ADO_PAT }}
+        run: |
+          FLAGS=""
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            FLAGS="--dry-run"
+          fi
+
+          python agent.py \
+            --prompt "${{ inputs.prompt }}" \
+            --organization "${{ inputs.organization }}" \
+            --project "${{ inputs.project }}" \
+            $FLAGS

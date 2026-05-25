@@ -1,0 +1,82 @@
+# lumina-backend — Azure Pipeline
+trigger:
+  branches:
+    include: [main]
+
+pool:
+  vmImage: 'ubuntu-latest'
+
+variables:
+  dotnetVersion: '9.0.x'
+
+stages:
+  - stage: Lint
+    displayName: 'Lint'
+    jobs:
+      - job: Lint
+        steps:
+          - task: UseDotNet@2
+            inputs: { packageType: 'sdk', version: '$(dotnetVersion)' }
+          - script: dotnet format --verify-no-changes --verbosity diagnostic
+            displayName: 'dotnet format check'
+
+  - stage: Test
+    displayName: 'Test'
+    dependsOn: Lint
+    jobs:
+      - job: Test
+        steps:
+          - task: UseDotNet@2
+            inputs: { packageType: 'sdk', version: '$(dotnetVersion)' }
+          - script: |
+              dotnet restore
+              dotnet build --no-restore
+              dotnet test --no-build --logger trx --results-directory $(Build.ArtifactStagingDirectory)/TestResults
+            displayName: 'dotnet test'
+          - task: PublishTestResults@2
+            condition: succeededOrFailed()
+            inputs:
+              testResultsFormat: 'VSTest'
+              testResultsFiles: '$(Build.ArtifactStagingDirectory)/TestResults/*.trx'
+
+  - stage: Build
+    displayName: 'Build & Package'
+    dependsOn: Test
+    jobs:
+      - job: Build
+        steps:
+          - task: UseDotNet@2
+            inputs: { packageType: 'sdk', version: '$(dotnetVersion)' }
+          - script: dotnet publish -c Release -o $(Build.ArtifactStagingDirectory)/backend
+            displayName: 'dotnet publish'
+          - publish: $(Build.ArtifactStagingDirectory)/backend
+            artifact: backend-drop
+
+  - stage: Staging
+    displayName: 'Deploy Staging'
+    dependsOn: Build
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    jobs:
+      - deployment: DeployStaging
+        environment: 'staging'
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - download: current
+                  artifact: backend-drop
+                - script: echo "Deploy backend to staging"
+
+  - stage: Production
+    displayName: 'Deploy Production'
+    dependsOn: Staging
+    jobs:
+      - deployment: DeployProd
+        environment: 'production'
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - download: current
+                  artifact: backend-drop
+                - script: echo "Deploy backend to production"

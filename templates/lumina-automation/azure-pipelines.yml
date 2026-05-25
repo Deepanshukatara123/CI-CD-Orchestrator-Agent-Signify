@@ -1,0 +1,61 @@
+# lumina-automation — Azure Pipeline
+trigger:
+  branches:
+    include: [main]
+
+pool:
+  vmImage: 'ubuntu-latest'
+
+variables:
+  dotnetVersion: '9.0.x'
+
+stages:
+  - stage: Build
+    displayName: 'Build'
+    jobs:
+      - job: Build
+        steps:
+          - task: UseDotNet@2
+            inputs: { packageType: 'sdk', version: '$(dotnetVersion)' }
+          - script: |
+              dotnet restore
+              dotnet build --no-restore
+            displayName: 'Build automation project'
+
+  - stage: ApiTests
+    displayName: 'API Tests'
+    dependsOn: Build
+    jobs:
+      - job: ApiTests
+        steps:
+          - task: UseDotNet@2
+            inputs: { packageType: 'sdk', version: '$(dotnetVersion)' }
+          - script: |
+              dotnet restore
+              dotnet test --filter "Category=Api" --logger trx --results-directory $(Build.ArtifactStagingDirectory)/TestResults
+            displayName: 'Run API tests'
+          - task: PublishTestResults@2
+            condition: succeededOrFailed()
+            inputs:
+              testResultsFormat: 'VSTest'
+              testResultsFiles: '$(Build.ArtifactStagingDirectory)/TestResults/*.trx'
+
+  - stage: E2ETests
+    displayName: 'E2E Tests'
+    dependsOn: Build
+    jobs:
+      - job: E2ETests
+        steps:
+          - task: UseDotNet@2
+            inputs: { packageType: 'sdk', version: '$(dotnetVersion)' }
+          - script: |
+              dotnet restore
+              dotnet build --no-restore
+              pwsh bin/Debug/net9.0/playwright.ps1 install --with-deps
+              dotnet test --filter "Category=E2E" --logger trx --results-directory $(Build.ArtifactStagingDirectory)/TestResults
+            displayName: 'Run E2E tests'
+          - task: PublishTestResults@2
+            condition: succeededOrFailed()
+            inputs:
+              testResultsFormat: 'VSTest'
+              testResultsFiles: '$(Build.ArtifactStagingDirectory)/TestResults/*.trx'
